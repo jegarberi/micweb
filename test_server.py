@@ -96,13 +96,13 @@ class HubTests(unittest.TestCase):
         self.hub.connect(other)
         self.hub.connect(first)
         self.hub.connect(second)
-        self.assertEqual(first.events.get_nowait(), {"type": "peer-joined", "peer": second.peer_id})
-        self.assertTrue(second.events.empty())
+        self.assertEqual(self.next_signal(first), {"type": "peer-joined", "peer": second.peer_id})
+        self.assertIsNone(self.next_signal(second))
         self.hub.connect(third)
         for participant in (first, second):
-            self.assertEqual(participant.events.get_nowait()["peer"], third.peer_id)
+            self.assertEqual(self.next_signal(participant)["peer"], third.peer_id)
         self.hub.relay(second, first.peer_id, {"description": {"type": "answer"}})
-        self.assertEqual(first.events.get_nowait()["peer"], second.peer_id)
+        self.assertEqual(self.next_signal(first)["peer"], second.peer_id)
         listener = self.hub.create_session("correct horse", "listen")
         self.hub.connect(listener)
         for target in (listener, first, other):
@@ -110,9 +110,26 @@ class HubTests(unittest.TestCase):
                 self.hub.relay(first, target.peer_id, {})
         self.hub.disconnect(third)
         for participant in (first, second):
-            self.assertEqual(participant.events.get_nowait(), {"type": "peer-left", "peer": third.peer_id})
+            self.assertEqual(self.next_signal(participant), {"type": "peer-left", "peer": third.peer_id})
         with self.assertRaises(ValueError):
             self.hub.relay(first, third.peer_id, {})
+
+    @staticmethod
+    def next_signal(session):
+        while not session.events.empty():
+            event = session.events.get_nowait()
+            if event["type"] != "participants":
+                return event
+        return None
+
+    def test_participant_count_updates(self):
+        first = self.hub.create_session("correct horse", "conference")
+        second = self.hub.create_session("correct horse", "conference", first.room)
+        self.hub.connect(first)
+        self.hub.connect(second)
+        self.assertIn({"type": "participants", "count": 2}, list(first.events.queue))
+        self.hub.disconnect(second)
+        self.assertEqual(list(first.events.queue)[-1], {"type": "participants", "count": 1})
 
     def test_listener_count_updates(self):
         broadcaster = self.hub.create_session("correct horse", "broadcast")

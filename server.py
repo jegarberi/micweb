@@ -112,6 +112,8 @@ class Hub:
                         session.events.put({"type": "peer-joined", "peer": listener.peer_id})
             if session.role == "listen":
                 self._send_listener_count()
+            elif session.role == "conference":
+                self._send_participant_count(session.room)
 
     def service_status(self):
         with self.lock:
@@ -129,6 +131,7 @@ class Hub:
                 for current in self.sessions.values():
                     if current.role == "conference" and current.room == session.room and current.connected:
                         current.events.put({"type": "peer-left", "peer": session.peer_id})
+                self._send_participant_count(session.room)
             if session.role == "listen":
                 broadcaster = self._broadcaster()
                 if broadcaster:
@@ -143,6 +146,12 @@ class Hub:
         for item in self.sessions.values():
             if item.connected and item.role in {"broadcast", "listen", "service"}:
                 item.events.put(event)
+
+    def _send_participant_count(self, room: str) -> None:
+        members = [item for item in self.sessions.values()
+                   if item.connected and item.role == "conference" and item.room == room]
+        for item in members:
+            item.events.put({"type": "participants", "count": len(members)})
 
     def remove(self, session: Session) -> None:
         self.disconnect(session)

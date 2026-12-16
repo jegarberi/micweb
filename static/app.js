@@ -500,6 +500,7 @@ function connectEvents() {
       if (event.type === "signal") await receiveSignal(event.peer, event.data);
       if (event.type === "replaced") leave("Another broadcaster took over.");
       if (event.type === "service-status") await updateService(event);
+      if (event.type === "participants") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "participant" : "participants"} in this conference`;
       if (event.type === "listeners") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "listener" : "listeners"} connected`;
     } catch (error) {
       setStatus(error.message);
