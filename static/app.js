@@ -45,6 +45,16 @@ const recordServer = document.querySelector("#record-server");
 const recordServerOption = document.querySelector("#record-server-option");
 const conferenceRoomField = document.querySelector("#conference-room-field");
 const conferenceId = document.querySelector("#conference-id");
+const copyConferenceLink = document.querySelector("#copy-conference-link");
+copyConferenceLink.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    copyConferenceLink.textContent = "Copied";
+  } catch {
+    copyConferenceLink.textContent = "Copy failed";
+  }
+  setTimeout(() => { copyConferenceLink.textContent = "Copy link"; }, 2000);
+});
 form.room.value = new URLSearchParams(location.search).get("room") || "";
 const recordingStatus = document.querySelector("#recording-status");
 const visualizationMode = document.querySelector("#visualization-mode");
@@ -444,7 +454,7 @@ form.addEventListener("submit", async (event) => {
       modeLabel.textContent = "Conference";
       title.textContent = "Your microphone is live in the conference.";
       setStatus("Waiting for other conference participants.", true);
-      conferenceId.textContent = `Conference ID: ${session.room}`;
+      conferenceId.querySelector("#conference-id-text").textContent = `Conference ID: ${session.room}`;
       conferenceId.hidden = false;
       history.replaceState(null, "", `?room=${session.room}`);
     }
