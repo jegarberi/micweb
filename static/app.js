@@ -43,6 +43,9 @@ const leaveButton = document.querySelector("#leave-button");
 const recordLocal = document.querySelector("#record-local");
 const recordServer = document.querySelector("#record-server");
 const recordServerOption = document.querySelector("#record-server-option");
+const conferenceRoomField = document.querySelector("#conference-room-field");
+const conferenceId = document.querySelector("#conference-id");
+form.room.value = new URLSearchParams(location.search).get("room") || "";
 const recordingStatus = document.querySelector("#recording-status");
 const visualizationMode = document.querySelector("#visualization-mode");
 const visualization = document.querySelector("#visualization");
@@ -306,10 +309,12 @@ form.querySelectorAll('[name="role"]').forEach((input) => input.addEventListener
   joinServiceInputField.hidden = selectedRole !== "service";
   if (selectedRole === "service" && passwordInput.checkValidity()) loadJoinServiceInputs();
   recordServerOption.hidden = selectedRole !== "broadcast";
+  conferenceRoomField.hidden = selectedRole !== "conference";
   if (recordServerOption.hidden) recordServer.checked = false;
   recordLocal.disabled = selectedRole === "service";
   if (recordLocal.disabled) recordLocal.checked = false;
 }));
+if (form.room.value) form.querySelector('[value="conference"]').click();
 
 async function updateService(status) {
   if (role === "service") {
@@ -394,7 +399,7 @@ form.addEventListener("submit", async (event) => {
     if (role !== "service") resumeVisualization();
     const session = await request("/api/session", {
       method: "POST",
-      body: JSON.stringify({ role, password: form.password.value }),
+      body: JSON.stringify({ role, password: form.password.value, room: form.room.value.trim() || undefined }),
     });
     savePassword();
     localRecording = role !== "service" && recordLocal.checked;
@@ -439,6 +444,9 @@ form.addEventListener("submit", async (event) => {
       modeLabel.textContent = "Conference";
       title.textContent = "Your microphone is live in the conference.";
       setStatus("Waiting for other conference participants.", true);
+      conferenceId.textContent = `Conference ID: ${session.room}`;
+      conferenceId.hidden = false;
+      history.replaceState(null, "", `?room=${session.room}`);
     }
     showRecordingStatus();
     await updateService(session.service);
@@ -482,6 +490,7 @@ function connectEvents() {
       if (event.type === "signal") await receiveSignal(event.peer, event.data);
       if (event.type === "replaced") leave("Another broadcaster took over.");
       if (event.type === "service-status") await updateService(event);
+      if (event.type === "listeners") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "listener" : "listeners"} connected`;
     } catch (error) {
       setStatus(error.message);
     }

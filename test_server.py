@@ -82,8 +82,18 @@ class HubTests(unittest.TestCase):
             self.hub.relay(listener, other_listener.peer_id, {"candidate": "no"})
 
     def test_conference_discovery_relay_and_departure(self):
-        first, second, third = [self.hub.create_session("correct horse", "conference")
-                                for _ in range(3)]
+        first = self.hub.create_session("correct horse", "conference")
+        second, third = [self.hub.create_session("correct horse", "conference", first.room.upper())
+                         for _ in range(2)]
+        self.assertEqual(third.room, first.room)
+        for bad in ("nope", "00000000-0000-0000-0000-000000000000"):
+            with self.assertRaises(ValueError):
+                self.hub.create_session("correct horse", "conference", bad)
+        with self.assertRaises(PermissionError):
+            self.hub.create_session("wrong", "conference", first.room)
+        other = self.hub.create_session("correct horse", "conference")
+        self.assertNotEqual(other.room, first.room)
+        self.hub.connect(other)
         self.hub.connect(first)
         self.hub.connect(second)
         self.assertEqual(first.events.get_nowait(), {"type": "peer-joined", "peer": second.peer_id})
@@ -95,7 +105,7 @@ class HubTests(unittest.TestCase):
         self.assertEqual(first.events.get_nowait()["peer"], second.peer_id)
         listener = self.hub.create_session("correct horse", "listen")
         self.hub.connect(listener)
-        for target in (listener, first):
+        for target in (listener, first, other):
             with self.assertRaises(ValueError):
                 self.hub.relay(first, target.peer_id, {})
         self.hub.disconnect(third)
@@ -103,6 +113,16 @@ class HubTests(unittest.TestCase):
             self.assertEqual(participant.events.get_nowait(), {"type": "peer-left", "peer": third.peer_id})
         with self.assertRaises(ValueError):
             self.hub.relay(first, third.peer_id, {})
+
+    def test_listener_count_updates(self):
+        broadcaster = self.hub.create_session("correct horse", "broadcast")
+        listener = self.hub.create_session("correct horse", "listen")
+        self.hub.connect(broadcaster)
+        self.hub.connect(listener)
+        events = list(broadcaster.events.queue)
+        self.assertIn({"type": "listeners", "count": 1}, events)
+        self.hub.disconnect(listener)
+        self.assertEqual(list(broadcaster.events.queue)[-1], {"type": "listeners", "count": 0})
 
     def test_new_broadcaster_replaces_old_session(self):
         old = self.hub.create_session("correct horse", "broadcast")

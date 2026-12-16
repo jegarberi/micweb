@@ -10,6 +10,7 @@ import ssl
 import subprocess
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -33,6 +34,7 @@ class Session:
     token: str
     peer_id: str
     role: str
+    room: str = ""
     created_at: float = field(default_factory=time.time)
     connected: bool = False
     events: queue.Queue = field(default_factory=queue.Queue)
@@ -45,7 +47,7 @@ class Hub:
         self.lock = threading.Lock()
         self.service = None
 
-    def create_session(self, supplied_password: object, role: object) -> Session:
+    def create_session(self, supplied_password: object, role: object, room: object = None) -> Session:
         if role not in {"broadcast", "listen", "service", "conference"}:
             raise ValueError("Choose broadcast, listen, conference, or service.")
         if not isinstance(supplied_password, str) or not hmac.compare_digest(
@@ -57,6 +59,18 @@ class Hub:
         session = Session(secrets.token_urlsafe(32), secrets.token_urlsafe(9), role)
         with self.lock:
             self._prune(now)
+            if role == "conference":
+                if room:
+                    try:
+                        room = str(uuid.UUID(str(room)))
+                    except ValueError:
+                        raise ValueError("Conference ID is not valid.") from None
+                    if not any(item.role == "conference" and item.room == room
+                               for item in self.sessions.values()):
+                        raise ValueError("Conference not found.")
+                    session.room = room
+                else:
+                    session.room = str(uuid.uuid4())
             if role == "broadcast" and self.service and self.service.status()["running"]:
                 raise ValueError("Stop the background broadcast before using the browser microphone.")
             self.sessions[session.token] = session
@@ -84,7 +98,8 @@ class Hub:
             # shortcut: conference uses a peer mesh; use a media relay for large rooms.
             if session.role == "conference":
                 for current in self.sessions.values():
-                    if current is not session and current.role == "conference" and current.connected:
+                    if (current is not session and current.role == "conference"
+                            and current.room == session.room and current.connected):
                         current.events.put({"type": "peer-joined", "peer": session.peer_id})
             session.connected = True
             if session.role == "listen":
@@ -95,6 +110,8 @@ class Hub:
                 for listener in self.sessions.values():
                     if listener.role == "listen" and listener.connected:
                         session.events.put({"type": "peer-joined", "peer": listener.peer_id})
+            if session.role == "listen":
+                self._send_listener_count()
 
     def service_status(self):
         with self.lock:
@@ -110,12 +127,22 @@ class Hub:
             session.connected = False
             if session.role == "conference":
                 for current in self.sessions.values():
-                    if current.role == "conference" and current.connected:
+                    if current.role == "conference" and current.room == session.room and current.connected:
                         current.events.put({"type": "peer-left", "peer": session.peer_id})
             if session.role == "listen":
                 broadcaster = self._broadcaster()
                 if broadcaster:
                     broadcaster.events.put({"type": "peer-left", "peer": session.peer_id})
+                self._send_listener_count()
+
+    def listener_count(self) -> int:
+        return sum(item.connected and item.role == "listen" for item in self.sessions.values())
+
+    def _send_listener_count(self) -> None:
+        event = {"type": "listeners", "count": self.listener_count()}
+        for item in self.sessions.values():
+            if item.connected and item.role in {"broadcast", "listen", "service"}:
+                item.events.put(event)
 
     def remove(self, session: Session) -> None:
         self.disconnect(session)
@@ -133,7 +160,8 @@ class Hub:
             if (not destination or not destination.connected
                     or destination is sender
                     or not ({sender.role, destination.role} == {"broadcast", "listen"}
-                            or sender.role == destination.role == "conference")):
+                            or (sender.role == destination.role == "conference"
+                                and sender.room == destination.room))):
                 raise ValueError("Peer is unavailable.")
             destination.events.put(
                 {"type": "signal", "peer": sender.peer_id, "data": data}
@@ -246,7 +274,9 @@ class AppHandler(BaseHTTPRequestHandler):
     def _create_session(self) -> None:
         try:
             body = self._read_json()
-            session = self.server.hub.create_session(body.get("password"), body.get("role"))
+            session = self.server.hub.create_session(
+                body.get("password"), body.get("role"), body.get("room")
+            )
         except PermissionError as error:
             self._json(HTTPStatus.UNAUTHORIZED, {"error": str(error)})
             return
@@ -268,6 +298,7 @@ class AppHandler(BaseHTTPRequestHandler):
             {
                 "id": session.peer_id,
                 "role": session.role,
+                "room": session.room,
                 "serverRecording": bool(self.server.recordings),
                 "service": self.server.service.status(),
             },
@@ -438,6 +469,9 @@ class AppHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if session.role in {"listen", "service"}:
             session.events.put({"type": "service-status", **self.server.service.status()})
+        if session.role in {"broadcast", "listen", "service"}:
+            with self.server.hub.lock:
+                session.events.put({"type": "listeners", "count": self.server.hub.listener_count()})
         try:
             self.wfile.write(b": connected\n\n")
             self.wfile.flush()

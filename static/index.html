@@ -37,6 +37,10 @@
             </div>
           </fieldset>
           <p>Conference lets everyone who joins Conference speak and listen together. Use headphones to avoid feedback.</p>
+          <label id="conference-room-field" class="field" hidden>
+            <span>Conference ID (leave blank to create a new conference)</span>
+            <input id="conference-room" name="room" type="text" maxlength="36" autocomplete="off" spellcheck="false">
+          </label>
           <p>Background service captures the server computer's microphone. It keeps broadcasting when you close this page and requires server setup.</p>
           <label class="field">
             <span>Password</span>
@@ -80,7 +84,9 @@
         </div>
         <p id="mode-label" class="eyebrow">Listening</p>
         <h1 id="studio-title">Waiting for the broadcast.</h1>
+        <p id="conference-id" class="connection-status" hidden></p>
         <p id="connection-status" class="connection-status" aria-live="polite">Connecting securely...</p>
+        <p id="listener-count" class="connection-status" aria-live="polite"></p>
         <p id="background-status" class="connection-status" aria-live="polite"></p>
         <p id="recording-status" class="recording-status" aria-live="polite" hidden></p>
         <fieldset id="voice-filters" class="voice-filters" hidden>
