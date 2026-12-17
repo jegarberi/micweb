@@ -124,12 +124,13 @@ class HubTests(unittest.TestCase):
 
     def test_participant_count_updates(self):
         first = self.hub.create_session("correct horse", "conference")
-        second = self.hub.create_session("correct horse", "conference", first.room)
+        second = self.hub.create_session("correct horse", "conference", first.room, "  Ana\n  B  " + "x" * 50)
+        self.assertEqual(len(second.name), 40)
         self.hub.connect(first)
         self.hub.connect(second)
-        self.assertIn({"type": "participants", "count": 2}, list(first.events.queue))
+        self.assertIn({"type": "participants", "count": 2, "names": ["Guest", second.name]}, list(first.events.queue))
         self.hub.disconnect(second)
-        self.assertEqual(list(first.events.queue)[-1], {"type": "participants", "count": 1})
+        self.assertEqual(list(first.events.queue)[-1], {"type": "participants", "count": 1, "names": ["Guest"]})
 
     def test_listener_count_updates(self):
         broadcaster = self.hub.create_session("correct horse", "broadcast")

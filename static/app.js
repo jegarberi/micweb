@@ -320,6 +320,7 @@ form.querySelectorAll('[name="role"]').forEach((input) => input.addEventListener
   if (selectedRole === "service" && passwordInput.checkValidity()) loadJoinServiceInputs();
   recordServerOption.hidden = selectedRole !== "broadcast";
   conferenceRoomField.hidden = selectedRole !== "conference";
+  document.querySelector("#conference-name-field").hidden = selectedRole !== "conference";
   if (recordServerOption.hidden) recordServer.checked = false;
   recordLocal.disabled = selectedRole === "service";
   if (recordLocal.disabled) recordLocal.checked = false;
@@ -409,7 +410,7 @@ form.addEventListener("submit", async (event) => {
     if (role !== "service") resumeVisualization();
     const session = await request("/api/session", {
       method: "POST",
-      body: JSON.stringify({ role, password: form.password.value, room: form.room.value.trim() || undefined }),
+      body: JSON.stringify({ role, password: form.password.value, room: form.room.value.trim() || undefined, name: form.name.value }),
     });
     savePassword();
     localRecording = role !== "service" && recordLocal.checked;
@@ -500,7 +501,7 @@ function connectEvents() {
       if (event.type === "signal") await receiveSignal(event.peer, event.data);
       if (event.type === "replaced") leave("Another broadcaster took over.");
       if (event.type === "service-status") await updateService(event);
-      if (event.type === "participants") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "participant" : "participants"} in this conference`;
+      if (event.type === "participants") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "participant" : "participants"} in this conference: ${event.names.join(", ")}`;
       if (event.type === "listeners") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "listener" : "listeners"} connected`;
     } catch (error) {
       setStatus(error.message);

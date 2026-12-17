@@ -35,6 +35,7 @@ class Session:
     peer_id: str
     role: str
     room: str = ""
+    name: str = ""
     created_at: float = field(default_factory=time.time)
     connected: bool = False
     events: queue.Queue = field(default_factory=queue.Queue)
@@ -47,7 +48,7 @@ class Hub:
         self.lock = threading.Lock()
         self.service = None
 
-    def create_session(self, supplied_password: object, role: object, room: object = None) -> Session:
+    def create_session(self, supplied_password: object, role: object, room: object = None, name: object = None) -> Session:
         if role not in {"broadcast", "listen", "service", "conference"}:
             raise ValueError("Choose broadcast, listen, conference, or service.")
         if not isinstance(supplied_password, str) or not hmac.compare_digest(
@@ -71,6 +72,8 @@ class Hub:
                     session.room = room
                 else:
                     session.room = str(uuid.uuid4())
+                session.name = " ".join(name.split())[:40] if isinstance(name, str) else ""
+                session.name = session.name or "Guest"
             if role == "broadcast" and self.service and self.service.status()["running"]:
                 raise ValueError("Stop the background broadcast before using the browser microphone.")
             self.sessions[session.token] = session
@@ -151,7 +154,8 @@ class Hub:
         members = [item for item in self.sessions.values()
                    if item.connected and item.role == "conference" and item.room == room]
         for item in members:
-            item.events.put({"type": "participants", "count": len(members)})
+            item.events.put({"type": "participants", "count": len(members),
+                             "names": [member.name for member in members]})
 
     def remove(self, session: Session) -> None:
         self.disconnect(session)
@@ -284,7 +288,7 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
             session = self.server.hub.create_session(
-                body.get("password"), body.get("role"), body.get("room")
+                body.get("password"), body.get("role"), body.get("room"), body.get("name")
             )
         except PermissionError as error:
             self._json(HTTPStatus.UNAUTHORIZED, {"error": str(error)})
