@@ -155,7 +155,8 @@ class Hub:
                    if item.connected and item.role == "conference" and item.room == room]
         for item in members:
             item.events.put({"type": "participants", "count": len(members),
-                             "names": [member.name for member in members]})
+                             "names": [member.name for member in members],
+                             "ids": [member.peer_id for member in members]})
 
     def remove(self, session: Session) -> None:
         self.disconnect(session)

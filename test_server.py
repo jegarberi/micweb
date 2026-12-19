@@ -128,9 +128,9 @@ class HubTests(unittest.TestCase):
         self.assertEqual(len(second.name), 40)
         self.hub.connect(first)
         self.hub.connect(second)
-        self.assertIn({"type": "participants", "count": 2, "names": ["Guest", second.name]}, list(first.events.queue))
+        self.assertIn({"type": "participants", "count": 2, "names": ["Guest", second.name], "ids": [first.peer_id, second.peer_id]}, list(first.events.queue))
         self.hub.disconnect(second)
-        self.assertEqual(list(first.events.queue)[-1], {"type": "participants", "count": 1, "names": ["Guest"]})
+        self.assertEqual(list(first.events.queue)[-1], {"type": "participants", "count": 1, "names": ["Guest"], "ids": [first.peer_id]})
 
     def test_listener_count_updates(self):
         broadcaster = self.hub.create_session("correct horse", "broadcast")

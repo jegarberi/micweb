@@ -220,6 +220,24 @@ let localStream;
 let conferenceOutput;
 let conferenceRecording;
 const conferenceSources = new Map();
+const speakingAnalysers = new Map();
+let participantNames = new Map();
+let speakingTimer;
+
+function watchSpeaking(peerId, source) {
+  const node = audioContext.createAnalyser();
+  source.connect(node);
+  speakingAnalysers.set(peerId, node);
+}
+
+function showSpeaking() {
+  const samples = new Float32Array(2048);
+  const speaking = [...speakingAnalysers].filter(([, node]) => {
+    node.getFloatTimeDomainData(samples);
+    return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length) > 0.02; // ponytail: fixed RMS threshold, tune if it misfires on noisy mics
+  }).map(([peerId]) => participantNames.get(peerId) || "Guest");
+  document.querySelector("#speaking").textContent = speaking.length ? `Speaking: ${speaking.join(", ")}` : "";
+}
 let events;
 let recorder;
 let localRecording = false;
@@ -443,6 +461,8 @@ form.addEventListener("submit", async (event) => {
         const source = audioContext.createMediaStreamSource(localStream);
         source.connect(conferenceRecording);
         voiceNodes.push(source);
+        watchSpeaking(session.id, source);
+        speakingTimer = setInterval(showSpeaking, 250);
         audio.srcObject = conferenceOutput.stream;
         audio.play().catch(() => { audioButton.hidden = false; });
       }
@@ -505,6 +525,7 @@ function connectEvents() {
       if (event.type === "signal") await receiveSignal(event.peer, event.data);
       if (event.type === "replaced") leave("Another broadcaster took over.");
       if (event.type === "service-status") await updateService(event);
+      if (event.type === "participants") participantNames = new Map(event.ids.map((id, index) => [id, event.names[index]]));
       if (event.type === "participants") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "participant" : "participants"} in this conference: ${event.names.join(", ")}`;
       if (event.type === "listeners") document.querySelector("#listener-count").textContent = `${event.count} ${event.count === 1 ? "listener" : "listeners"} connected`;
     } catch (error) {
@@ -542,6 +563,7 @@ function createPeer(peerId) {
       source.connect(conferenceOutput);
       source.connect(conferenceRecording);
       conferenceSources.set(peerId, source);
+      watchSpeaking(peerId, source);
       audio.play().catch(() => { audioButton.hidden = false; });
       return;
     }
@@ -693,6 +715,7 @@ async function stopRecording() {
 function closePeer(peerId) {
   conferenceSources.get(peerId)?.disconnect();
   conferenceSources.delete(peerId);
+  speakingAnalysers.delete(peerId);
   if (role === "listen" && peers.has(peerId)) {
     stopVisualization();
     audio.srcObject = null;
@@ -742,6 +765,9 @@ async function leave(message = "") {
   peers.clear();
   conferenceSources.forEach((source) => source.disconnect());
   conferenceSources.clear();
+  clearInterval(speakingTimer);
+  speakingAnalysers.clear();
+  document.querySelector("#speaking").textContent = "";
   conferenceOutput = conferenceRecording = undefined;
   localStream?.getTracks().forEach((track) => track.stop());
   localStream = undefined;
