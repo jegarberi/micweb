@@ -31,6 +31,10 @@ function savePassword() {
 }
 
 restorePassword();
+try { form.name.value = localStorage.getItem("localcast-name") || ""; } catch {}
+form.name.addEventListener("input", () => {
+  try { localStorage.setItem("localcast-name", form.name.value); } catch {}
+});
 rememberPassword.addEventListener("change", () => {
   if (!rememberPassword.checked) savePassword();
 });
